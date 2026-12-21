@@ -110,7 +110,7 @@ public final class MainActivity extends Activity {
             else launch(null);
         });
         monitor.setTextSize(17);monitor.setMinHeight(dp(54));monitor.setMinimumHeight(dp(54));
-        text(page,"如果遇到不开播的情况，请检查应用是否具有后台权限！否则熄屏后可能无法按时唤醒！",14,GOLD,false,8);
+        text(page,"如果遇到开播无反应的情况，请检查应用后台权限/省电策略！否则熄屏后可能无法按时唤醒！",14,GOLD,false,8);
         shareBar=row(page,8);
         weight(text(shareBar,"已收到分享，停止监听或试听后可添加。",14,GOLD,false,0),1,0);
         weight(btn(shareBar,"忽略",SUB,SOFT,0,v->{
@@ -165,7 +165,7 @@ public final class MainActivity extends Activity {
         weight(btn(rec,"清除记录",SUB,SOFT,0,v->clearRecords()),0,4);
         events=text(page,"",13,SOFT,false,6);
         events.setTextIsSelectable(true);
-        text(page,"sleepy dd  0.4.7  ·  仅支持公开直播",12,SOFT,false,18);
+        text(page,"sleepy dd  0.4.8  ·  仅支持公开直播",12,SOFT,false,18);
         setContentView(scroll);
         if(saved!=null) pendingShare=saved.getString("pendingShare");
         Intent launch=getIntent();
