@@ -11,9 +11,12 @@ final class Monitor {
         long lastSeen;
         long remainingMs=90*60_000L;
         boolean claimed, playable=true;
+        private int startFailures;
+        private long retryStartAt;
         Session(String id,String name,long now) {
             this.id=id; this.name=name; this.firstSeen=this.lastSeen=now;
         }
+        void started() { startFailures=0; retryStartAt=0; }
     }
     final List<Plan> plans;
     private final Map<String,String> aliases=new HashMap<>();
@@ -85,11 +88,26 @@ final class Monitor {
         for(Plan p:plans) if(key(p).equals(s.id) && p.includes(now,zone)) return true;
         return false;
     }
+    // A failed start must not consume the entire broadcast. Keep polling normally,
+    // and require fresh live status before acquiring another set of stream URLs.
+    boolean deferStart(Session s,long now,ZoneId zone) {
+        if(!eligible(s,now,zone) || !s.claimed) return false;
+        s.claimed=false;
+        s.playable=false;
+        s.startFailures=Math.min(5,s.startFailures+1);
+        s.retryStartAt=Math.max(now+15_000L,s.lastSeen+60_000L*s.startFailures);
+        return true;
+    }
+    boolean waitingForSource(long now,ZoneId zone) {
+        for(Session s:live.values())
+            if(!s.claimed && s.startFailures>0 && eligible(s,now,zone)) return true;
+        return false;
+    }
     Session claim(long now,ZoneId zone) {
         return claim(now,zone,Collections.emptySet());
     }
     private boolean ready(Session s,long now) {
-        return s!=null && !s.claimed && s.playable && now-s.lastSeen<=120_000;
+        return s!=null && !s.claimed && s.playable && now>=s.retryStartAt && now-s.lastSeen<=120_000;
     }
 
     // Only an unanswered query with a higher priority can block the next choice.

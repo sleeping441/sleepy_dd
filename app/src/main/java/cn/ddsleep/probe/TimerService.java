@@ -240,6 +240,7 @@ public final class TimerService extends Service {
         String text;
         if(monitor.errors()>0) text=monitor.errors()+" 个房间查询失败，正在重试";
         else if(!canPlay() && monitor.count()>0) text="等待 Wi-Fi · 继续监听";
+        else if(monitor.waitingForSource(System.currentTimeMillis(),ZoneId.systemDefault())) text="音源暂时不可用，稍后重试";
         else if(monitor.count()>0) text="继续监听 · "+monitor.count()+" 场未下播";
         else if(monitor.requests(System.currentTimeMillis(),ZoneId.systemDefault()).isEmpty()) text="等待监听时段";
         else text="等待开播 · "+monitor.plans.size()+" 位主播";
@@ -285,6 +286,7 @@ public final class TimerService extends Service {
             sound=new Sound(this,urls,this::canPlay,() -> {
                 if(!active || session!=current) return;
                 release(buffering);
+                session.started();
                 stopAt=SystemClock.elapsedRealtime()+session.remainingMs;
                 enforceLimit();
                 if(session!=current) return;
@@ -309,6 +311,9 @@ public final class TimerService extends Service {
         if(!active || current!=session) return;
         if(!canPlay()) {pauseForWifi();return;}
         if(preview) {finish(message==null && stopAt==0?"试听失败，请检查音源或网络":message);return;}
+        // Only retry before playback has started. A completed stream stays consumed.
+        if(stopAt==0 && monitor.deferStart(session,System.currentTimeMillis(),ZoneId.systemDefault()))
+            Probe.note(this,"起播失败，确认仍在直播后重试");
         drop(message);
         // End of the player (including a network error) is not proof the host went offline.
         showIdle();

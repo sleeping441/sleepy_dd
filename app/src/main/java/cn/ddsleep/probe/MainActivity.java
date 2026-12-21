@@ -165,7 +165,7 @@ public final class MainActivity extends Activity {
         weight(btn(rec,"清除记录",SUB,SOFT,0,v->clearRecords()),0,4);
         events=text(page,"",13,SOFT,false,6);
         events.setTextIsSelectable(true);
-        text(page,"sleepy dd  0.4.8  ·  仅支持公开直播",12,SOFT,false,18);
+        text(page,"sleepy dd  0.4.9  ·  仅支持公开直播",12,SOFT,false,18);
         setContentView(scroll);
         if(saved!=null) pendingShare=saved.getString("pendingShare");
         Intent launch=getIntent();
