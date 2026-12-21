@@ -9,6 +9,7 @@ final class Monitor {
         final String id, name;
         final long firstSeen;
         long lastSeen;
+        long remainingMs=90*60_000L;
         boolean claimed, playable=true;
         Session(String id,String name,long now) {
             this.id=id; this.name=name; this.firstSeen=this.lastSeen=now;
@@ -23,6 +24,20 @@ final class Monitor {
     String key(Plan p) { return aliases.getOrDefault(p.room,p.room); }
     int count() { return live.size(); }
     int errors() { return failures.size(); }
+    private Session paused;
+
+    void pauseForWifi(Session s,long remainingMs) {
+        if(s==null || live.get(s.id)!=s || remainingMs<=0) return;
+        s.remainingMs=remainingMs;
+        s.claimed=false;
+        s.playable=false;
+        paused=s;
+    }
+    void reconnect() {
+        retryAt.clear();
+        failures.clear();
+        for(Session s:live.values()) s.playable=false;
+    }
     List<String> requests(long now,ZoneId zone) {
         Set<String> result=new LinkedHashSet<>();
         for(Plan p:plans) if(p.includes(now,zone)) result.add(key(p));
@@ -52,7 +67,10 @@ final class Monitor {
         aliases.put(request,canonical);
         retryAt.remove(request); failures.remove(request);
         Session session=live.get(canonical);
-        if(state!=1) return live.remove(canonical);
+        if(state!=1) {
+            if(paused==session) paused=null;
+            return live.remove(canonical);
+        }
         if(session!=null) { session.lastSeen=now; session.playable=true; }
         else for(Plan p:plans) {
             if(key(p).equals(canonical) && p.includes(now,zone)) {
@@ -68,9 +86,32 @@ final class Monitor {
         return false;
     }
     Session claim(long now,ZoneId zone) {
+        return claim(now,zone,Collections.emptySet());
+    }
+    private boolean ready(Session s,long now) {
+        return s!=null && !s.claimed && s.playable && now-s.lastSeen<=120_000;
+    }
+
+    // Only an unanswered query with a higher priority can block the next choice.
+    Session claim(long now,ZoneId zone,Set<String> pending) {
+        if(paused!=null) {
+            if(eligible(paused,now,zone)) {
+                if(pending.contains(paused.id)) return null;
+                if(ready(paused,now)) {
+                    Session next=paused;
+                    paused=null;
+                    next.claimed=true;
+                    return next;
+                }
+            } else paused=null;
+        }
         for(Plan p:plans) {
-            Session s=live.get(key(p));
-            if(s!=null && !s.claimed && s.playable && now-s.lastSeen<=120_000 && p.includes(now,zone)) {
+            if(!p.includes(now,zone)) continue;
+            String id=key(p);
+            Session s=live.get(id);
+            if(s!=null && s.claimed) continue;
+            if(pending.contains(id)) return null;
+            if(ready(s,now)) {
                 s.claimed=true;
                 return s;
             }

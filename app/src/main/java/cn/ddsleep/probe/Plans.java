@@ -6,6 +6,12 @@ import java.util.*;
 
 final class Plans {
     static List<Plan> read(Context c) {
+        // Persist an empty list too. Removing the last host must survive a restart.
+        if(!Probe.prefs(c).contains("plans")) {
+            List<Plan> defaults=Anchor.initialPlans();
+            save(c,defaults);
+            return defaults;
+        }
         List<Plan> result=new ArrayList<>();
         String json=Probe.prefs(c).getString("plans","[]");
         try {

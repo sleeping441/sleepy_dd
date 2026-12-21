@@ -14,12 +14,41 @@ final class LiveRoom {
     LiveRoom(String id, int state) { this.id = id; this.state = state; }
 
     private static JSONObject query(String path) throws Exception {
-        HttpsURLConnection c = (HttpsURLConnection)new URL(BASE + path).openConnection();
+        return request(BASE + path);
+    }
+
+    private static JSONObject request(String url) throws Exception {
+        return requestData(url,false);
+    }
+
+    private static JSONObject requestData(String url,boolean allowEmpty) throws Exception {
+        byte[] bytes=download(url,"application/json",1024*1024);
+        JSONObject json=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+        int code=json.getInt("code");
+        if(code!=0) throw new IOException("API "+code);
+        if(allowEmpty) {
+            JSONArray list=json.optJSONArray("data");
+            if(list!=null && list.length()==0) return new JSONObject();
+        }
+        return json.getJSONObject("data");
+    }
+
+    static byte[] avatar(String room) throws Exception {
+        if(!room.equals(Room.parse(room))) throw new IOException("id");
+        JSONObject data=query("live_user/v1/UserInfo/get_anchor_in_room?roomid="+room);
+        String url=Anchor.thumbnail(data.getJSONObject("info").getString("face"));
+        if(url==null) throw new IOException("avatar");
+        return download(url,"image/webp",256*1024);
+    }
+
+    private static byte[] download(String url,String accept,int limit) throws IOException {
+        HttpsURLConnection c = (HttpsURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(6000);
         c.setReadTimeout(7000);
         c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);
-        c.setRequestProperty("Accept","application/json");
+        c.setRequestProperty("Accept",accept);
+        c.setRequestProperty("User-Agent","sleepy-dd/0.4");
         try {
             int http = c.getResponseCode();
             if (http != 200) throw new IOException("HTTP " + http);
@@ -27,15 +56,75 @@ final class LiveRoom {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) != -1) {
-                    if (bytes.size() + n > 1024*1024) throw new IOException("payload");
+                    if (bytes.size() + n > limit) throw new IOException("payload");
                     bytes.write(buf, 0, n);
                 }
-                JSONObject json = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-                int code = json.getInt("code");
-                if (code != 0) throw new IOException("API " + code);
-                return json.getJSONObject("data");
+                return bytes.toByteArray();
             }
         } finally { c.disconnect(); }
+    }
+
+    // Resolve only the short code. Neither the original query nor an arbitrary redirect
+    // destination is requested. The final link must identify a Bilibili user or room.
+    static Target expand(Target target) throws Exception {
+        for(int i=0;target.kind==Target.Kind.SHORT && i<2;i++) {
+            HttpsURLConnection c=(HttpsURLConnection)new URL("https://b23.tv/"+target.value).openConnection();
+            try {
+                c.setInstanceFollowRedirects(false);
+                c.setUseCaches(false);
+                c.setRequestProperty("User-Agent","sleepy-dd/0.4");
+                c.setConnectTimeout(4000);
+                c.setReadTimeout(5000);
+                int code=c.getResponseCode();
+                if(code!=301 && code!=302 && code!=303 && code!=307 && code!=308)
+                    throw new IOException("HTTP "+code);
+                Target next=Target.fromLink(c.getHeaderField("Location"));
+                if(next.kind==Target.Kind.SHORT && next.value.equals(target.value)) break;
+                target=next;
+            } finally {c.disconnect();}
+        }
+        if(target.kind!=Target.Kind.ROOM && target.kind!=Target.Kind.UID) throw new IOException("link");
+        return target;
+    }
+
+    static List<Anchor> search(Target target) throws Exception {
+        String q=target.value;
+        List<Anchor> matches=new ArrayList<>();
+        if(target.kind==Target.Kind.UID) {
+            JSONObject data=requestData(BASE+"room/v1/Room/get_status_info_by_uids?uids%5B%5D="+q,true);
+            JSONObject item=data.optJSONObject(q);
+            if(item!=null && q.equals(item.optString("uid"))) add(matches,item);
+        } else if(target.kind==Target.Kind.ROOM) {
+            JSONObject data=query("xlive/web-room/v1/index/getRoomBaseInfo?room_ids="+q+"&req_biz=web_room");
+            JSONObject rooms=data.optJSONObject("by_room_ids");
+            if(rooms!=null) {
+                Iterator<?> keys=rooms.keys();
+                while(keys.hasNext()) {
+                    JSONObject item=rooms.optJSONObject(keys.next().toString());
+                    if(item!=null && (q.equals(item.optString("room_id")) || q.equals(item.optString("short_id")))) {
+                        add(matches,item);
+                        break;
+                    }
+                }
+            }
+        } else if(target.kind==Target.Kind.NAME) {
+            JSONObject data=request("https://api.bilibili.com/x/web-interface/search/type?search_type=live_user&keyword="
+                    + URLEncoder.encode(q,"UTF-8") + "&page=1");
+            JSONArray results=data.optJSONArray("result");
+            if(results!=null) for(int i=0;i<results.length() && matches.size()<15;i++) {
+                JSONObject item=results.optJSONObject(i);
+                if(item!=null) add(matches,item);
+            }
+        } else throw new IllegalArgumentException();
+        return matches;
+    }
+    private static void add(List<Anchor> matches,JSONObject item) {
+        String uid=item.optString("uid","");
+        String room=item.optString("room_id",item.optString("roomid",""));
+        String name=item.optString("uname","").replaceAll("<[^>]+>","").trim();
+        for(Anchor a:matches) if(a.room.equals(room)) return;
+        try { matches.add(new Anchor(name,uid,room)); }
+        catch(IllegalArgumentException ignored) { /* Missing room or invalid result. */ }
     }
 
     static LiveRoom check(String input) throws Exception {

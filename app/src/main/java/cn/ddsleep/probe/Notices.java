@@ -11,10 +11,10 @@ final class Notices {
     static void channels(Context ctx) {
         NotificationManager nm=ctx.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("night","监听与播放",NotificationManager.IMPORTANCE_LOW));
-        NotificationChannel ended=new NotificationChannel(ENDS,"下播回顾",NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel ended=new NotificationChannel(ENDS,"直播回顾",NotificationManager.IMPORTANCE_LOW);
         ended.setSound(null,null);
         ended.enableVibration(false);
-        ended.setDescription("记录监听期间发现的直播。默认静音，保留到手动清除。");
+        ended.setDescription("下播后静默通知，保留到手动清除。");
         nm.createNotificationChannel(ended);
     }
     static boolean enabled(Context ctx) {
@@ -39,7 +39,7 @@ final class Notices {
         int id=p.getInt("nextNotice",1000);
         p.edit().putInt("nextNotice",id==Integer.MAX_VALUE ? 1000 : id+1).putString("recap",text.toString()).apply();
         boolean posted=send(c,id,result.name+" 已下播",line);
-        Probe.note(c,result.name+" 已下播"+(posted ? " · 已发送回顾" : " · 通知不可用，已保存回顾"));
+        Probe.note(c,result.name+" 已下播"+(posted ? " · 已发送回顾" : " · 通知关闭，回顾已保存"));
     }
     static boolean demo(Context c) {
         // Exercise the same transition and notification path without recording fictitious history.
@@ -49,7 +49,7 @@ final class Notices {
         ZoneId zone=ZoneId.systemDefault();
         test.update("1","1",1,now-60_000L,zone);
         Monitor.Session ended=test.update("1","1",0,now,zone);
-        return ended!=null && send(c,99,"下播回顾测试 · "+ended.name,"这是模拟下播通知，不会写入真实回顾。");
+        return ended!=null && send(c,99,"直播回顾测试 · "+ended.name,"这是一条测试通知，不计入回顾。");
     }
     private static boolean send(Context c,int id,String title,String text) {
         if(!enabled(c)) return false;

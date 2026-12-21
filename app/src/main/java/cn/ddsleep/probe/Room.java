@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 final class Room {
     private static final Pattern LINK = Pattern.compile(
-        "(?:https?://)?live\\.bilibili\\.com/(?:blanc/|h5/)?([1-9][0-9]{0,14})/?(?:[?#].*)?",
+        "(?:(?:https?://)?live\\.bilibili\\.com/(?:blanc/|h5/)?|bilibili://live/)([1-9][0-9]{0,14})/?(?:[?#&=].*)?",
         Pattern.CASE_INSENSITIVE);
 
     static String parse(String value) {

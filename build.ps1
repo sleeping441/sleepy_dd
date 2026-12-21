@@ -1,7 +1,9 @@
 param(
   [string]$Jdk,
   [string]$BuildTools,
-  [string]$AndroidJar
+  [string]$AndroidJar,
+  [Alias('Icon','IconPath','AppIconPath')]
+  [ValidateNotNullOrEmpty()][string]$AppIcon
 )
 $ErrorActionPreference = 'Stop'
 
@@ -38,7 +40,9 @@ $main = Join-Path $PSScriptRoot 'app\src\main'
 $out = Join-Path $PSScriptRoot ('work\build\' + [guid]::NewGuid().ToString('N'))
 $bin = Join-Path $PSScriptRoot 'build'
 $key = Join-Path $PSScriptRoot 'work\debug.keystore'
-$apk = Join-Path $bin 'sleepy-dd-0.3.1.apk'
+$version = '0.4.6'
+$suffix = if ($AppIcon) { '-custom' } else { '' }
+$apk = Join-Path $bin "sleepy-dd-$version$suffix.apk"
 $java = "$Jdk\bin\java.exe"
 $classes = "$out\classes"
 foreach ($dir in @($bin,$out,$classes,"$out\gen","$out\dex")) {
@@ -49,13 +53,60 @@ foreach ($p in @($java, "$Jdk\bin\javac.exe", "$Jdk\bin\jar.exe", "$Jdk\bin\keyt
                  "$BuildTools\lib\apksigner.jar", $AndroidJar)) {
   if (!(Test-Path -LiteralPath $p)) { throw "Tool missing: $p" }
 }
+# Stage a fresh launcher bitmap, without copying the file name or image metadata.
+# The home page uses the same resource via ApplicationInfo.icon.
+function Write-LauncherBitmap([string]$InputPath,[string]$Destination) {
+  $file = Get-Item -LiteralPath $InputPath -ErrorAction Stop
+  if ($file -isnot [IO.FileInfo] -or $file.Extension -notin '.png','.jpg','.jpeg' -or $file.Length -gt 16MB) {
+    throw '-AppIcon requires a PNG or JPEG file up to 16 MB.'
+  }
+  Add-Type -AssemblyName System.Drawing
+  $image = $canvas = $graphics = $null
+  try {
+    $image = [Drawing.Image]::FromFile($file.FullName)
+    if ($image.RawFormat.Guid -notin @([Drawing.Imaging.ImageFormat]::Png.Guid,[Drawing.Imaging.ImageFormat]::Jpeg.Guid) -or
+        $image.Width -gt 8192 -or $image.Height -gt 8192) {
+      throw 'Use a PNG or JPEG with each dimension at most 8192 pixels.'
+    }
+    $size = 192
+    $canvas = [Drawing.Bitmap]::new($size,$size,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $graphics = [Drawing.Graphics]::FromImage($canvas)
+    $graphics.Clear([Drawing.Color]::Transparent)
+    $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $graphics.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $scale = $size / [Math]::Max($image.Width,$image.Height)
+    $w = [Math]::Max(1,[int][Math]::Round($scale*$image.Width))
+    $h = [Math]::Max(1,[int][Math]::Round($scale*$image.Height))
+    $bounds = [Drawing.Rectangle]::new([int](($size-$w)/2),[int](($size-$h)/2),$w,$h)
+    $graphics.DrawImage($image,$bounds,0,0,$image.Width,$image.Height,[Drawing.GraphicsUnit]::Pixel)
+    $canvas.Save($Destination,[Drawing.Imaging.ImageFormat]::Png)
+  } finally {
+    if ($graphics) { $graphics.Dispose() }
+    if ($canvas) { $canvas.Dispose() }
+    if ($image) { $image.Dispose() }
+  }
+}
+
+$manifest = "$main\AndroidManifest.xml"
+$resources = @('-R',"$out\res.zip")
+if ($AppIcon) {
+  $icons = "$out\custom-res\mipmap-xxxhdpi"
+  [IO.Directory]::CreateDirectory($icons) | Out-Null
+  Write-LauncherBitmap $AppIcon "$icons\launcher.png"
+  Invoke-CheckedTool "$BuildTools\aapt2.exe" @('compile','--dir',"$out\custom-res",'-o',"$out\icons.zip")
+  $resources += @('-R',"$out\icons.zip")
+  [xml]$custom = [IO.File]::ReadAllText($manifest)
+  $custom.manifest.application.SetAttribute('icon','http://schemas.android.com/apk/res/android','@mipmap/launcher') | Out-Null
+  $manifest = "$out\AndroidManifest.xml"
+  $custom.Save($manifest)
+}
 $flags = @('-encoding','UTF-8','--release','8')
 $testRunner = Join-Path $PSScriptRoot 'test\run-tests.ps1'
 if (Test-Path -LiteralPath $testRunner -PathType Leaf) {
   & $testRunner -Jdk $Jdk
 }
 Invoke-CheckedTool "$BuildTools\aapt2.exe" @('compile','--dir',"$main\res",'-o',"$out\res.zip")
-Invoke-CheckedTool "$BuildTools\aapt2.exe" @('link','-o',"$out\base.apk",'-I',$AndroidJar,'--manifest',"$main\AndroidManifest.xml",'--java',"$out\gen",'-R',"$out\res.zip",'--auto-add-overlay')
+Invoke-CheckedTool "$BuildTools\aapt2.exe" (@('link','-o',"$out\base.apk",'-I',$AndroidJar,'--manifest',$manifest,'--java',"$out\gen",'--auto-add-overlay') + $resources)
 $sources = @(Get-ChildItem -LiteralPath "$main\java","$out\gen" -Recurse -File -Filter '*.java' | Select-Object -ExpandProperty FullName)
 Invoke-CheckedTool "$Jdk\bin\javac.exe" ($flags + @('-cp',$AndroidJar,'-d',$classes) + $sources)
 Invoke-CheckedTool "$Jdk\bin\jar.exe" @('cf',"$out\classes.jar",'-C',$classes,'.')
