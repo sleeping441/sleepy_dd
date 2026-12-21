@@ -14,7 +14,7 @@
 
 **小米 / 红米**　打开「设置 → 电池」，在耗电列表点「dd睡眠室」，选「无限制」。找不到时，试试「设置 → 应用管理 → dd睡眠室 → 省电策略 → 无限制」。[查看小米说明](https://www.mi.com/global/support/faq/details/KA-538010/)
 
-## 今晚怎么用
+## 如何使用
 
 在 Android 8.0 及以上的手机上安装检查过的 APK。内置播放器只支持公开直播间，无需安装或登录 B 站。
 
@@ -87,11 +87,15 @@ $tools = @{
 .\build.ps1 -AppIcon ".\my-icon.png"
 ```
 
-使用 PNG 或 JPEG，建议正方形，文件不超过 16 MB，每边不超过 8192 像素。脚本把图案等比居中放在 192 × 192 的透明画布上，仅在临时目录生成资源。桌面和应用首页共用该图标，通知小图标仍用原来的月亮。省略 `-AppIcon` 时使用默认图标。
+使用 PNG 或 JPEG，建议正方形，文件不超过 16 MB，每边不超过 8192 像素。脚本把图案等比居中放在 192 × 192 的透明画布上，仅在临时目录生成资源。
+
+`-AppIcon` 默认同时更换桌面和应用首页图标。省略该参数时使用原版月亮图标。通知栏始终保留月亮小图标。
+
+**只更换桌面图标**　`v0.4.6` 标签中的脚本不支持此选项。可运行 `(Get-Command .\build.ps1).Parameters.ContainsKey('LauncherOnly')` 检查手头的脚本。仅当返回 `True` 时，才可运行 `.\build.ps1 -AppIcon ".\my-icon.png" -LauncherOnly`，应用首页会保留月亮图标。
 
 ### 验证与交付
 
-脚本执行编译、打包、对齐、签名和验证，成功后输出 APK 路径及 SHA-256。默认包为 `build/sleepy-dd-0.4.6.apk`，自定义图标包为 `build/sleepy-dd-0.4.6-custom.apk`，两者互不覆盖。
+脚本执行编译、打包、对齐、签名和验证，成功后输出 APK 路径及 SHA-256。默认包为 `build/sleepy-dd-0.4.6.apk`，自定义图标包为 `build/sleepy-dd-0.4.6-custom.apk`。支持并使用 `-LauncherOnly` 时，输出为 `build/sleepy-dd-0.4.6-launcher.apk`。各版本互不覆盖。
 
 以下命令使用上面的 `$tools` 路径表复核产物。若走默认构建流程，请先按实际路径定义 `$tools`。如使用自定义图标，请更换 APK 文件名。
 
