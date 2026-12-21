@@ -58,7 +58,7 @@
 | 项目根目录 | 包含 `build.ps1` 和 `app/src/main/`，从这里执行命令 |
 | 系统与工具 | Windows、PowerShell 7、JDK 17、Android SDK Platform 36、Android SDK Build-Tools 36.0.0 |
 | 应用 | 原生 Java 和 Android 平台 API，无需 Gradle。包名 `cn.ddsleep.probe`，最低 API 26，目标 API 36 |
-| 本版 | `versionName=0.4.6`，`versionCode=11`，以 [AndroidManifest.xml](app/src/main/AndroidManifest.xml) 为准 |
+| 本版 | `versionName=0.4.7`，`versionCode=12`，以 [AndroidManifest.xml](app/src/main/AndroidManifest.xml) 为准 |
 
 **执行前先确认工具来源。** [构建脚本](build.ps1)优先采用显式参数，其次查找 `work/tools/` 中的本地工具，最后使用环境变量。若本机有 `test/run-tests.ps1`，脚本会自动执行它。公开源码包不含该目录，缺少测试时请在报告里写明未运行自动化测试。
 
@@ -91,16 +91,16 @@ $tools = @{
 
 `-AppIcon` 默认同时更换桌面和应用首页图标。省略该参数时使用原版月亮图标。通知栏始终保留月亮小图标。
 
-**只更换桌面图标**　`v0.4.6` 标签中的脚本不支持此选项。可运行 `(Get-Command .\build.ps1).Parameters.ContainsKey('LauncherOnly')` 检查手头的脚本。仅当返回 `True` 时，才可运行 `.\build.ps1 -AppIcon ".\my-icon.png" -LauncherOnly`，应用首页会保留月亮图标。
+**只更换桌面图标**　`v0.4.7` 标签中的脚本不支持此选项。可运行 `(Get-Command .\build.ps1).Parameters.ContainsKey('LauncherOnly')` 检查手头的脚本。仅当返回 `True` 时，才可运行 `.\build.ps1 -AppIcon ".\my-icon.png" -LauncherOnly`，应用首页会保留月亮图标。
 
 ### 验证与交付
 
-脚本执行编译、打包、对齐、签名和验证，成功后输出 APK 路径及 SHA-256。默认包为 `build/sleepy-dd-0.4.6.apk`，自定义图标包为 `build/sleepy-dd-0.4.6-custom.apk`。支持并使用 `-LauncherOnly` 时，输出为 `build/sleepy-dd-0.4.6-launcher.apk`。各版本互不覆盖。
+脚本执行编译、打包、对齐、签名和验证，成功后输出 APK 路径及 SHA-256。默认包为 `build/sleepy-dd-0.4.7.apk`，自定义图标包为 `build/sleepy-dd-0.4.7-custom.apk`。支持并使用 `-LauncherOnly` 时，输出为 `build/sleepy-dd-0.4.7-launcher.apk`。各版本互不覆盖。
 
 以下命令使用上面的 `$tools` 路径表复核产物。若走默认构建流程，请先按实际路径定义 `$tools`。如使用自定义图标，请更换 APK 文件名。
 
 ```powershell
-$apk = '.\build\sleepy-dd-0.4.6.apk'
+$apk = '.\build\sleepy-dd-0.4.7.apk'
 & "$($tools.Jdk)\bin\java.exe" -jar "$($tools.BuildTools)\lib\apksigner.jar" verify --verbose --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
 & "$($tools.BuildTools)\zipalign.exe" -c 4 $apk
